@@ -2,6 +2,8 @@
 <?php
 require("language.php");
 require_once("tools.php");
+require_once("localfleet.php");
+$localTelemetryEnabled = localTelemetryEnabled();
 
 $actual_link = GetRequestProtocol() . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_URI]";
 
@@ -337,6 +339,9 @@ if (isset($_REQUEST["id"]))
 <div id="dialog-TokenHelp" title="Info">
 <?php t("TeslaAuthApps"); ?>
 
+<?php if ($localTelemetryEnabled): ?>
+<p>Local Telemetry: <a href="password_local.php?id=<?= isset($_GET['id']) ? (int)$_GET['id'] : -1 ?>">Sign in with Tesla (ZMQ)</a></p>
+<?php endif ?>
 <h3><?php t("BA_ALLCARS"); ?>:</h3>
 <ul>
 <li><?php t("BA_FLEETAPI"); ?>: <a href="<?php 
@@ -508,7 +513,12 @@ else
 
 			echo("		<td><a href='password.php?id=$id&vin=$vin'>");
 			echo t("Edit");
-			echo("</a></td>\r\n");
+			echo("</a>");
+			if ($localTelemetryEnabled)
+				echo(" / <a href='password_local.php?id=$id'>Local Telemetry</a>");
+			if ($localTelemetryEnabled && $v->{"fleetAPI"} == "1")
+				echo(" / <a href='telemetry_config.php?id=$id'>Telemetry Config</a>");
+			echo("</td>\r\n");
 			echo("	</tr>\r\n");
 		}
 	?>
@@ -516,6 +526,9 @@ else
 </table>
 <p></p>
 <button onclick="location.href='password.php?id=-1'"><?php t("New Tesla"); ?></button>
+<?php if ($localTelemetryEnabled): ?>
+<button onclick="location.href='password_local.php?id=-1'">Local Telemetry</button>
+<?php endif ?>
 <button onclick="location.href='lucidpassword.php?id=-1'"><?php t("New Lucid"); ?></button>
 </div>
 <?php

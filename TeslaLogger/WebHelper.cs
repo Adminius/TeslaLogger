@@ -451,8 +451,15 @@ namespace TeslaLogger
                 if (String.IsNullOrEmpty(refresh_token))
                     return "";
 
-                if (!String.IsNullOrEmpty(TelemetrySettings.TelemetryClientID))
+                if (TelemetrySettings.UseLocalFleetOAuth)
+                {
+                    if (String.IsNullOrWhiteSpace(TelemetrySettings.TelemetryClientID))
+                    {
+                        car.Log("ZMQ OAuth requires TelemetryClientID; refresh skipped.");
+                        return "";
+                    }
                     return UpdateTeslaTokenFromRefreshTokenFromFleetAPIWithClientID(refresh_token);
+                }
 
                 return UpdateTeslaTokenFromRefreshTokenFromFleetAPI(refresh_token);
             }
@@ -772,102 +779,35 @@ namespace TeslaLogger
             return "";
         }
 
+        [MethodImpl(MethodImplOptions.Synchronized)]
         private string UpdateTeslaTokenFromRefreshTokenFromFleetAPIWithClientID(string refresh_token)
         {
             try
             {
-                var ts = DateTime.UtcNow - lastRefreshToken;
-                if (ts.TotalMinutes < 5)
-                {
-                    car.Log("ERROR: Refresh Token Spam!!!");
+                if ((DateTime.UtcNow - lastRefreshToken).TotalMinutes < 5)
                     return "";
-                }
-
                 lastRefreshToken = DateTime.UtcNow;
-
-                Log("Update Access Token From Refresh Token - FleetAPI! with ClientID");
-                if (String.IsNullOrEmpty(refresh_token))
-                {
-                    car.Log("No Refresh Token");
-                    return "";
-                }
-
-                using (var formContent = new FormUrlEncodedContent(new[]
-            {
-                new KeyValuePair<string, string>("refresh_token", refresh_token),
-                new KeyValuePair<string, string>("grant_type", "refresh_token"),
-                new KeyValuePair<string, string>("client_id", TelemetrySettings.TelemetryClientID),
-            }))
-                {
-
-                    var response = httpclient_teslalogger_de.PostAsync(new Uri("https://auth.tesla.com/oauth2/v3/token"), formContent).Result;
-                    string result = response.Content.ReadAsStringAsync().Result;
-                    if (response.IsSuccessStatusCode)
-                    {
-                        if (result.Contains("User revoked consent"))
-                            car.CreateExeptionlessLog("User revoked consent", "Teslalogger won't work anymore!", LogLevel.Warn).Submit();
-
-                        if (result.Contains("\"error\""))
-                        {
-                            string error = result;
-
-                            try
-                            {
-                                dynamic j2 = JsonConvert.DeserializeObject(result);
-                                error = j2["error"];
-                            }
-                            catch (Exception)
-                            { }
-
-                            car.CreateExeptionlessLog("UpdateTeslaTokenFromRefreshTokenFromFleetAPI", error, LogLevel.Error)
-                                .AddObject(result, "Result Content")
-                                .Submit();
-                            car.Log(result);
-                            Thread.Sleep(30000);
-                            return "";
-                        }
-
-                        dynamic jsonResult = JsonConvert.DeserializeObject(result);
-                        if (jsonResult.ContainsKey("expires_in"))
-                        {
-                            var actualExpiry = DateTime.UtcNow.AddSeconds((int)(jsonResult["expires_in"]));
-                            nextTeslaTokenFromRefreshToken = actualExpiry.AddMinutes(-20);
-
-                            Log("access token expires: " + actualExpiry.ToLocalTime());
-                        }
-                        string access_token = jsonResult["access_token"];
-
-                        string new_refresh_token = jsonResult["refresh_token"];
-                        CheckNewRefreshToken(refresh_token, new_refresh_token);
-
-                        SetNewAccessToken(access_token);
-                        return access_token;
-                    }
-                    else
-                    {
-                        car.CreateExeptionlessLog("UpdateTeslaTokenFromRefreshTokenFromFleetAPI", response.StatusCode.ToString(), LogLevel.Error)
-                            .AddObject(result, "Result Content")
-                            .Submit();
-
-                        Log("Error getting Access Token from Refreh Token: " + (int)response.StatusCode + " / " + response.StatusCode.ToString());
-                        Thread.Sleep(30000);
-                        return "";
-                    }
-                }
+                if (string.IsNullOrEmpty(refresh_token)) return "";
+                // Read again inside the lock: another caller may already have rotated.
+                refresh_token = car.DbHelper.GetRefreshToken(out _);
+                var tokens = LocalFleetOAuth.Refresh(httpclient_teslalogger_de,
+                    TelemetrySettings.TelemetryClientID, refresh_token, DateTime.UtcNow).GetAwaiter().GetResult();
+                LocalFleetOAuthWeb.PersistRefresh(car.CarInDB, refresh_token, tokens);
+                nextTeslaTokenFromRefreshToken = tokens.RefreshAt;
+                Tesla_token = tokens.Access;
+                car.Tesla_Token = tokens.Access;
+                car.Tesla_Token_Expire = tokens.RefreshAt;
+                car.LoginRetryCounter = 0;
+                Log("Local Fleet credentials refreshed and saved.");
+                return tokens.Access;
             }
-            catch (ThreadAbortException)
+            catch (ThreadAbortException) { return ""; }
+            catch (Exception)
             {
-                System.Diagnostics.Debug.WriteLine("Thread Stop!");
+                // Do not submit Tesla bodies or token-bearing exceptions to telemetry.
+                Log("Local Fleet token refresh failed. Check connectivity or sign in again.");
+                return "";
             }
-            catch (Exception ex)
-            {
-                car.Log(ex.ToString());
-                car.CreateExceptionlessClient(ex).MarkAsCritical().Submit();
-                ExceptionlessClient.Default.ProcessQueueAsync();
-                Thread.Sleep(30000);
-            }
-
-            return "";
         }
 
         internal static void SearchFornewCars()
@@ -895,8 +835,13 @@ namespace TeslaLogger
             }
         }
 
+        internal static bool ShouldAutomaticallyAddVehicle(bool fleetApi)
+            => !fleetApi || !TelemetrySettings.UseLocalFleetOAuth;
+
         internal static void SearchFornewCars(string vin, Account a)
         {
+            // Local Fleet requires explicit selection and a fresh login per vehicle.
+            if (!ShouldAutomaticallyAddVehicle(a.fleetAPI)) return;
             // dynamic j = JsonConvert.DeserializeObject(s);
             // dynamic d = j["response"];
 

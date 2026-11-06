@@ -37,6 +37,18 @@ namespace TeslaLogger
 
         private static void Main(string[] _)
         {
+            // Fail before database access, telemetry threads or startup-update cleanup.
+            try
+            {
+                TelemetrySettings.ValidateForStartup();
+            }
+            catch (ArgumentException ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                Environment.ExitCode = 1;
+                return;
+            }
+
             try
             {
                 try

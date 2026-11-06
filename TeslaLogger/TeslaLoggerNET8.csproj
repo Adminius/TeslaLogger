@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <SccProjectName>
@@ -94,6 +94,10 @@
     <Content Include="www\admin\menu.php" />
     <Content Include="www\admin\Parsedown.php" />
     <Content Include="www\admin\password.php" />
+    <Content Include="www\admin\password_local.php" />
+    <Content Include="www\admin\localfleet.php" />
+    <Content Include="www\admin\telemetry_config.php" />
+    <EmbeddedResource Include="TelemetryRecommended.json" LogicalName="TeslaLogger.TelemetryRecommended.json" />
     <Content Include="www\admin\password_info.php" />
     <Content Include="www\admin\password_write.php" />
     <Content Include="www\admin\redirect.php" />

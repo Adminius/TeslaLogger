@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace TeslaLogger
 {
@@ -15,6 +16,38 @@ namespace TeslaLogger
 
         internal static string TelemetryClientID => GetValue(
             nameof(TelemetryClientID), ApplicationSettings.Default.TelemetryClientID);
+
+        // A leftover local client ID must never change the hosted WS token flow.
+        internal static bool UseLocalFleetOAuth => TelemetryServerType == "ZMQ";
+
+        internal static void ValidateForStartup()
+        {
+            // WS must keep its existing configuration and hosted OAuth behavior.
+            if (UseLocalFleetOAuth)
+                ValidateLocalFleetConfiguration(TelemetryServerURL, TelemetryServerType,
+                    TeslaHttpProxyURL, TelemetryClientID);
+        }
+
+        internal static void ValidateLocalFleetConfiguration(string serverUrl, string serverType,
+            string proxyUrl, string clientId)
+        {
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(serverUrl)) missing.Add(nameof(TelemetryServerURL));
+            if (string.IsNullOrWhiteSpace(serverType)) missing.Add(nameof(TelemetryServerType));
+            if (string.IsNullOrWhiteSpace(proxyUrl)) missing.Add(nameof(TeslaHttpProxyURL));
+            if (string.IsNullOrWhiteSpace(clientId)) missing.Add(nameof(TelemetryClientID));
+            if (missing.Count > 0)
+                throw new ArgumentException("Incomplete ZMQ configuration. Required: " + string.Join(", ", missing));
+
+            if (serverType != "ZMQ")
+                throw new ArgumentException("Local Fleet configuration requires TelemetryServerType=ZMQ.");
+            if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out Uri server) ||
+                server.Scheme != "tcp" || string.IsNullOrWhiteSpace(server.Host) || server.Port < 1)
+                throw new ArgumentException("TelemetryServerURL requires tcp://HOST:PORT for ZMQ.");
+            if (!Uri.TryCreate(proxyUrl, UriKind.Absolute, out Uri proxy) ||
+                proxy.Scheme != "https" || string.IsNullOrWhiteSpace(proxy.Host))
+                throw new ArgumentException("TeslaHttpProxyURL requires an absolute HTTPS URL.");
+        }
 
         internal static void LogOverrides()
         {
