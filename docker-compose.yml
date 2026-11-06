@@ -9,6 +9,8 @@ services:
     image: bassmaster187/teslalogger:latest
     container_name: teslalogger
     restart: always
+    env_file:
+      - .env
     volumes:
       - teslalogger-net8-tmp:/tmp/
       - teslalogger-net8-sqlschema:/etc/teslalogger/sqlschema
