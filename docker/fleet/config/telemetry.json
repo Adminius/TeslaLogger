@@ -1,0 +1,31 @@
+{
+  "host": "",
+  "port": 35626,
+  "log_level": "debug",
+  "json_log_enable": true,
+  "namespace": "TeslaLogger",
+  "reliable_ack": true,
+  "transmit_decoded_records": true,
+  "logger": {
+    "verbose": true
+  },
+  "zmq": {
+    "addr": "tcp://*:5284",
+    "verbose": false
+  },
+  "records": {
+    "alerts": [
+      "zmq"
+    ],
+    "errors": [
+      "zmq"
+    ],
+    "V": [
+      "zmq"
+    ]
+  },
+  "tls": {
+    "server_cert": "/certs/telemetry/current/fullchain.pem",
+    "server_key": "/certs/telemetry/current/private.pem"
+  }
+}

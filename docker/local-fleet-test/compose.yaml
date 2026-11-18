@@ -1,0 +1,84 @@
+name: local-fleet-test
+services:
+  database:
+    image: mariadb:10.4.7
+    environment:
+      MYSQL_ROOT_PASSWORD: local-test-only
+      MYSQL_DATABASE: teslalogger
+    volumes:
+      - database:/var/lib/mysql
+      - ./source/TeslaLogger/sqlschema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -uroot, -plocal-test-only]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+    networks: [test]
+  mock-tesla:
+    image: python:3.13-slim
+    command: [python, /harness/mock-tesla.py]
+    volumes:
+      - ./harness:/harness:ro
+    networks:
+      test:
+        ipv4_address: 172.30.146.10
+  teslalogger:
+    build:
+      context: .
+      dockerfile: harness/Dockerfile.logger
+    image: local-fleet-test-logger:current
+    environment:
+      TZ: Europe/Berlin
+      COMPOSE_VERSION: '1'
+      DBConnectionstring: Server=database;Database=teslalogger;Uid=root;Password=local-test-only;CharSet=utf8mb4;
+      TelemetryServerType: ZMQ
+      TelemetryServerURL: tcp://mock-tesla:5284
+      TeslaHttpProxyURL: https://fleet-api.prd.eu.vn.cloud.tesla.com
+      TelemetryClientID: test-client
+      FleetOAuthClientSecret: test-secret
+      FleetOAuthAudience: https://fleet-api.prd.eu.vn.cloud.tesla.com
+      FleetOAuthRedirectUri: https://fleet.example.test/tesla/auth/callback
+      FleetOAuthAdminUrl: http://${TEST_HOST:-127.0.0.1}:8888/admin/password_local.php
+    extra_hosts:
+      fleet-auth.prd.vn.cloud.tesla.com: 172.30.146.10
+      fleet-api.prd.eu.vn.cloud.tesla.com: 172.30.146.10
+      auth.tesla.com: 172.30.146.10
+    volumes:
+      - data:/etc/teslalogger/data
+      - shared-tmp:/tmp
+      - ./harness/settings.json:/test-settings.json:ro
+    depends_on:
+      database:
+        condition: service_healthy
+      mock-tesla:
+        condition: service_started
+    networks:
+      test:
+        ipv4_address: 172.30.146.11
+  webserver:
+    build:
+      context: .
+      dockerfile: harness/Dockerfile.web
+    image: local-fleet-test-web:current
+    volumes:
+      - shared-tmp:/tmp
+    ports: ["${TEST_HOST:-127.0.0.1}:8888:80"]
+    depends_on: [teslalogger]
+    networks: [test, frontend]
+  callback:
+    image: caddy:2
+    volumes:
+      - ./harness/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports: ["${TEST_HOST:-127.0.0.1}:8934:8934"]
+    depends_on: [teslalogger]
+    networks: [test, frontend]
+volumes:
+  database: {}
+  data: {}
+  shared-tmp: {}
+networks:
+  frontend: {}
+  test:
+    internal: true
+    ipam:
+      config: [{subnet: 172.30.146.0/24}]

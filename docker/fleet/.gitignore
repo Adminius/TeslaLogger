@@ -1,0 +1,6 @@
+.env
+teslalogger.setup.env
+secrets/
+state/
+backups/
+__pycache__/

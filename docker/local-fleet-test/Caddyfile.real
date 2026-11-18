@@ -1,0 +1,14 @@
+:80, :8934 {
+    handle /.well-known/appspecific/com.tesla.3p.public-key.pem {
+        rewrite * /public-key.pem
+        root * /opt/public
+        file_server
+    }
+    @callback path /tesla/auth/callback
+    handle @callback {
+        reverse_proxy teslalogger:5000
+    }
+    handle {
+        respond "Not found" 404
+    }
+}

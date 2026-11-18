@@ -1,5 +1,13 @@
 # Development Context
 
+## Fleet deployment constraints
+- Keep TeslaLogger and the Fleet Telemetry stack deployable on separate hosts.
+- Connect through configurable routable DNS endpoints in `.env`; never require
+  a shared Docker network or cross-project Docker service-name resolution.
+- Use anonymous examples without site-specific IPs or domains.
+- Show all Local Telemetry links/buttons only when the effective process mode is ZMQ.
+  Use the backend mode (including environment overrides); hide them for WS/KAFKA.
+
 ## Tech Stack
 - .NET 8
 - Windows (Visual Studio 2022 recommended)
