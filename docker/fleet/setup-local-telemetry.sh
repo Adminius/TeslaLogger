@@ -30,7 +30,7 @@ HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 VALUE = re.compile(r"[A-Za-z0-9._~:/@%+=,-]+")
 
 
-SOURCE = "https://raw.githubusercontent.com/Adminius/TeslaLogger/telemetry-test-v0.1.0/docker/fleet/"
+SOURCE = "https://raw.githubusercontent.com/Adminius/TeslaLogger/telemetry/docker/fleet/"
 FILES = (
     "docker-compose.yaml", ".env.example", ".dockerignore", ".gitignore",
     "config/Caddyfile", "config/telemetry.json", "docker/runtime/Dockerfile",

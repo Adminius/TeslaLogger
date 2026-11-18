@@ -17,7 +17,7 @@ Diese Anleitung beginnt mit einer frischen Installation. Die Befehle laufen auf 
 Installiere zuerst Docker und die Werkzeuge aus Schritt 2. Melde dich mit deinem normalen Linux-Benutzer an und kopiere diese Zeile **ohne sudo** ins Linux-Terminal:
 
 ~~~sh
-mkdir ~/fleet-telemetry && cd ~/fleet-telemetry && wget -O setup-local-telemetry.sh https://raw.githubusercontent.com/Adminius/TeslaLogger/telemetry-test-v0.1.0/docker/fleet/setup-local-telemetry.sh && chmod +x setup-local-telemetry.sh && ./setup-local-telemetry.sh
+mkdir ~/fleet-telemetry && cd ~/fleet-telemetry && wget -O setup-local-telemetry.sh https://raw.githubusercontent.com/Adminius/TeslaLogger/telemetry/docker/fleet/setup-local-telemetry.sh && chmod +x setup-local-telemetry.sh && ./setup-local-telemetry.sh
 ~~~
 
 Der Befehl legt einen neuen Ordner an, lädt das Skript aus dem Test-Fork, macht es ausführbar und startet es. Das Skript lädt die Fleet-Compose-Datei und die benötigten Vorlagen selbst nach. Der Link funktioniert, sobald der Teststand im angegebenen Branch veröffentlicht und öffentlich abrufbar ist. Die passenden Logger- und Webserver-Images werden aus `ghcr.io/adminius` geladen. Verwendet wird die feste Testversion `telemetry-test-v0.1.0`. Der Herausgeber muss diese Version vor der Übergabe veröffentlichen und den Zugriff auf beide Container-Pakete freigeben.
@@ -164,10 +164,10 @@ Erwartet ist HTTP 200 mit einer PEM-Datei, die mit `-----BEGIN PUBLIC KEY-----` 
 
 ## 7. TeslaLogger anschließen
 
-Für eine frische Installation lade auf dem Logger-Rechner denselben Teststand. Installiere zusätzlich Git mit `sudo apt install -y git`.
+Für eine frische Installation lade auf dem Logger-Rechner den Branch `telemetry`. Der folgende Clone-Befehl wählt ihn bereits aus. Installiere zusätzlich Git mit `sudo apt install -y git`.
 
 ~~~sh
-git clone --branch telemetry-test-v0.1.0 --depth 1 https://github.com/Adminius/TeslaLogger.git ~/teslalogger-test
+git clone --branch telemetry --depth 1 https://github.com/Adminius/TeslaLogger.git ~/teslalogger-test
 cd ~/teslalogger-test
 cp .env.telemetry-test.example .env
 chmod 600 .env
