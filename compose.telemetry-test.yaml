@@ -1,0 +1,17 @@
+services:
+  teslalogger:
+    image: ghcr.io/${GHCR_OWNER:-adminius}/teslalogger:${TELEMETRY_IMAGE_TAG:-telemetry-test-v0.1.0}
+    pull_policy: missing
+    extra_hosts:
+      - "${FLEET_DOMAIN:?Set FLEET_DOMAIN}:${FLEET_PROXY_LAN_IP:?Set FLEET_PROXY_LAN_IP}"
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+  webserver:
+    environment:
+      FleetTelemetryAdminKey: ${FleetTelemetryAdminKey:?Set FleetTelemetryAdminKey}
+    image: ghcr.io/${GHCR_OWNER:-adminius}/teslalogger-webserver:${TELEMETRY_IMAGE_TAG:-telemetry-test-v0.1.0}
+    pull_policy: missing
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+  watchtower:
+    profiles: [automatic-updates]

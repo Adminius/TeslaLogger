@@ -1,0 +1,79 @@
+name: Publish telemetry test images
+
+on:
+  push:
+    tags: ['telemetry-test-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Image tag for both services
+        required: true
+        default: telemetry-test-v0.1.0
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: telemetry-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Set image names
+        env:
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          [[ "$VERSION" =~ ^telemetry-test-v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]] || exit 1
+          echo "IMAGE_OWNER=${OWNER,,}" >> "$GITHUB_ENV"
+          echo "IMAGE_VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Build TeslaLogger
+        run: dotnet build TeslaLoggerNET8.sln -c Debug
+      - name: Test local OAuth
+        run: dotnet test UnitTestsTeslalogger/UnitTestsTeslaloggerNET8.csproj --no-build --no-restore --filter 'FullyQualifiedName~UnitTestLocalFleetOAuth&FullyQualifiedName!~Database'
+      - name: Checkout OVMSLogger
+        uses: actions/checkout@v4
+        with:
+          repository: bassmaster187/OVMSLogger
+          ref: NET8
+          path: OVMSLogger
+      - name: Build OVMSLogger
+        run: dotnet build OVMSLogger/OVMS.sln -c Debug
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish logger
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ env.IMAGE_OWNER }}/teslalogger:${{ env.IMAGE_VERSION }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.IMAGE_VERSION }}
+      - name: Publish webserver
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile-Webserver
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ env.IMAGE_OWNER }}/teslalogger-webserver:${{ env.IMAGE_VERSION }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.IMAGE_VERSION }}
