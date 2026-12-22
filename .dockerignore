@@ -5,3 +5,7 @@
 **/VERSION
 **/cmd_updated.txt
 **/TeslaLogger.dll.config
+
+# Git history is not required in the runtime image build context.
+.git
+**/.git
