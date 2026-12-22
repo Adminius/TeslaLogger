@@ -1,0 +1,5 @@
+FROM bassmaster187/teslalogger:latest
+COPY --from=local-fleet-test-logger:current /etc/teslalogger/Debug/net8.0/ /etc/teslalogger/Debug/net8.0/
+COPY harness/entrypoint.sh /test-entrypoint.sh
+WORKDIR /etc/teslalogger/Debug/net8.0
+ENTRYPOINT ["/bin/sh", "/test-entrypoint.sh"]

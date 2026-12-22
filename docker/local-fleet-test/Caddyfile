@@ -1,0 +1,9 @@
+:8934 {
+    @callback path /tesla/auth/callback
+    handle @callback {
+        reverse_proxy teslalogger:5000
+    }
+    handle {
+        respond "Not found" 404
+    }
+}

@@ -1,0 +1,12 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY source/ .
+RUN dotnet publish TeslaLogger/TeslaLoggerNET8.csproj -c Debug -r linux-x64 --self-contained false -o /published
+
+FROM bassmaster187/teslalogger:latest
+COPY --from=build /published/ /etc/teslalogger/Debug/net8.0/
+COPY harness/mock-tesla.crt /usr/local/share/ca-certificates/local-fleet-test.crt
+RUN update-ca-certificates
+COPY harness/entrypoint.sh /test-entrypoint.sh
+WORKDIR /etc/teslalogger/Debug/net8.0
+ENTRYPOINT ["/bin/sh", "/test-entrypoint.sh"]

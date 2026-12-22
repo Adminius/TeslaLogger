@@ -189,6 +189,12 @@ namespace TeslaLogger
                 HttpListenerRequest request = context.Request;
                 HttpListenerResponse response = context.Response;
 
+                if (LocalFleetOAuthWeb.Handles(request.Url.AbsolutePath))
+                {
+                    LocalFleetOAuthWeb.Handle(request, response);
+                    return;
+                }
+
                 // CORS headers for frontend access
                 string origin = request.Headers["Origin"] ?? "*";
                 response.Headers["Access-Control-Allow-Origin"] = origin;

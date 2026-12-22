@@ -1,0 +1,2 @@
+FROM bassmaster187/teslalogger-webserver:latest
+COPY source/TeslaLogger/www/ /var/www/html/

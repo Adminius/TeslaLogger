@@ -2,6 +2,8 @@
 <?php
 require("language.php");
 require_once("tools.php");
+require_once("localfleet.php");
+$localTelemetryEnabled = localTelemetryEnabled();
 
 $actual_link = GetRequestProtocol() . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_URI]";
 
@@ -76,7 +78,7 @@ $actual_link = GetRequestProtocol() . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_UR
 		} else if ($("#password1").val() == null || $("#password1").val() == "") {
 			alert("Bitte Passwort eingeben!");
 		} else if ($("#password1").val() != $("#password2").val()) {
-			alert("Passwörter stimmen nicht überein!");
+			alert("PasswÃ¶rter stimmen nicht Ã¼berein!");
 		} else {
 			sendRequest();
 		}
@@ -322,6 +324,7 @@ if ($requested_id !== null)
 </div>
 
 <div id="dialog-TokenHelp" class="tl-cards-wrap" title="Info">
+<?php if ($localTelemetryEnabled): ?><div class="tl-card"><h2 class="tl-card-title">Local Telemetry</h2><a href="password_local.php?id=<?= isset($_GET['id']) ? (int)$_GET['id'] : -1 ?>">Sign in with Tesla (ZMQ)</a></div><?php endif ?>
 	<?php t("TeslaAuthApps"); ?>
 
 	<div class="tl-card">
@@ -471,13 +474,13 @@ else
 				$fleetAPICheckBox = "";
 
 				if ($v->{"fleetAPI"} == "0" && $NeedSubscription)
-					$fleetAPICheckBox = "<a href='password_fleet.php?id=$id&vin=$carVIN'>".get_text("FleetAPIRequired")." ⚠️</a>";
+					$fleetAPICheckBox = "<a href='password_fleet.php?id=$id&vin=$carVIN'>".get_text("FleetAPIRequired")." âš ï¸</a>";
 				else
 					$fleetAPICheckBox = GetCheckbox($v->{"fleetAPI"});
 
 				$virtualKeyCheckBox = GetCheckbox($v->{"virtualkey"});
 				// Tesla reports cars that can never pair a virtual key (e.g. old Model S/X) as
-				// unsupported_hardware — show "not applicable" instead of a missing key
+				// unsupported_hardware â€” show "not applicable" instead of a missing key
 				if (isset($v->{"fleetTelemetryUnsupported"}) && $v->{"fleetTelemetryUnsupported"} == "1")
 					$virtualKeyCheckBox = "<span class='tl-muted'>&ndash;</span>";
 
@@ -525,7 +528,7 @@ else
 						echo("&nbsp;<a target='_blank' href='https://billing.stripe.com/p/login/8wMaGogxma56fGUdQQ'>". get_text("SubscribeManage") ."</a>");
 					}
 					else
-						echo("<a target='_blank' href='https://buy.stripe.com/9AQaHNdU33k29Vu144?client_reference_id=$vin'>⚠️ ". get_text("Subscribe") ."</a>");
+						echo("<a target='_blank' href='https://buy.stripe.com/9AQaHNdU33k29Vu144?client_reference_id=$vin'>âš ï¸ ". get_text("Subscribe") ."</a>");
 				}
 				echo("</td>\r\n");
 
@@ -536,7 +539,9 @@ else
 
 				echo("		<td><a href='$editpage?id=$id&vin=$vin'>");
 				echo t("Edit");
-				echo("</a></td>\r\n");
+				echo("</a>");
+				if ($localTelemetryEnabled) { echo(" / <a href='password_local.php?id=$id'>Local Telemetry</a>"); if ($v->{"fleetAPI"} == "1") echo(" / <a href='telemetry_config.php?id=$id'>Telemetry Config</a>"); }
+				echo("</td>\r\n");
 				echo("	</tr>\r\n");
 			}
 		?>
@@ -544,6 +549,7 @@ else
 	</table>
 	<div class="tl-form-actions" style="display:flex; justify-content:flex-start; gap:12px; margin-top:16px;">
 		<button onClick="location.href='password.php?id=-1'"><?php t("New Tesla"); ?></button>
+		<?php if ($localTelemetryEnabled): ?><button onClick="location.href='password_local.php?id=-1'">Local Telemetry</button><?php endif ?>
 		<?php
 		// Lucid and Mercedes need the Docker image: it contains Python and the
 		// collectors (/etc/lucidapi and /etc/mbapi2020), the Raspberry Pi image does not.

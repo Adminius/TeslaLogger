@@ -1,0 +1,147 @@
+# Fleet stack candidate. Complete the documented migration before starting.
+name: fleet
+x-runtime: &runtime
+  image: ${COMPOSE_PROJECT_NAME:-fleet}-runtime:local
+  build:
+    context: .
+    dockerfile: docker/runtime/Dockerfile
+
+x-runtime-environment: &runtime-environment
+  FLEET_UID: ${FLEET_UID:-1000}
+  FLEET_GID: ${FLEET_GID:-1000}
+  FLEET_DOMAIN: ${FLEET_DOMAIN:?Set FLEET_DOMAIN in .env}
+  PROXY_DOMAIN: ${PROXY_DOMAIN:?Set PROXY_DOMAIN in .env}
+  TELEMETRY_DOMAIN: ${TELEMETRY_DOMAIN:?Set TELEMETRY_DOMAIN in .env}
+
+x-acme-environment: &acme-environment
+  <<: *runtime-environment
+  ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+  CF_Token: ${CF_Token:?Set CF_Token in .env}
+  CF_Account_ID: ${CF_Account_ID:-}
+  CF_Zone_ID: ${CF_Zone_ID:-}
+
+services:
+  key-init:
+    <<: *runtime
+    restart: "no"
+    command: [keys]
+    environment:
+      <<: *runtime-environment
+      FLEET_KEY_MODE: ${FLEET_KEY_MODE:-generate}
+    volumes:
+      - ./secrets:/fleet/secrets
+      - ./state:/fleet/state
+    network_mode: none
+
+  cert-init:
+    <<: *runtime
+    restart: "no"
+    command: [certificates]
+    environment: *acme-environment
+    volumes:
+      - ./state:/fleet/state
+    depends_on:
+      key-init:
+        condition: service_completed_successfully
+    networks: [backend]
+
+  caddy:
+    environment:
+      LOGGER_OAUTH_UPSTREAM: ${LOGGER_OAUTH_UPSTREAM:?Set LOGGER_OAUTH_UPSTREAM in .env}
+    image: caddy@sha256:504a44d7d74bd2bc28a66afc4774912fc21223ca8a67734af1c54ab2f999b489
+    restart: unless-stopped
+    volumes:
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./state/public:/opt/public:ro
+    depends_on:
+      key-init:
+        condition: service_completed_successfully
+    networks: [backend]
+
+  tunnel:
+    image: cloudflare/cloudflared@sha256:c6c7ae1d5dfdcb094ad344ed68ccffc26635c9c6be80965664c33baf064b0515
+    restart: unless-stopped
+    command: tunnel run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    # Existing remotely managed origin remains http://localhost:8934.
+    network_mode: service:caddy
+    depends_on: [caddy]
+
+  telemetry:
+    image: tesla/fleet-telemetry@sha256:7cb5f429210128b8edc5aac1e403589315893106f4c5a3ff85cb32213e2f8e37
+    user: "${FLEET_UID:-1000}:${FLEET_GID:-1000}"
+    restart: unless-stopped
+    command: [/fleet-telemetry, -config, /etc/fleet-telemetry/config.json]
+    volumes:
+      - ./config/telemetry.json:/etc/fleet-telemetry/config.json:ro
+      - ./state/certs:/certs:ro
+    ports:
+      - "35626:35626"
+      - "${FLEET_LAN_IP:?Set FLEET_LAN_IP in .env}:5284:5284"
+    networks: [backend]
+    depends_on:
+      cert-init:
+        condition: service_completed_successfully
+
+  command-proxy:
+    image: tesla/vehicle-command@sha256:e8adac679bf5e72790c588e620bb4a7992a8f80d4c3bd98da6d1129f59daf482
+    user: "${FLEET_UID:-1000}:${FLEET_GID:-1000}"
+    restart: unless-stopped
+    environment:
+      TESLA_KEY_FILE: /keys/fleet-key.pem
+      TESLA_HTTP_PROXY_HOST: 0.0.0.0
+      TESLA_HTTP_PROXY_PORT: "4443"
+      TESLA_HTTP_PROXY_TIMEOUT: 10s
+      TESLA_HTTP_PROXY_TLS_CERT: /certs/fleet/current/fullchain.pem
+      TESLA_HTTP_PROXY_TLS_KEY: /certs/fleet/current/private.pem
+    volumes:
+      - ./secrets:/keys:ro
+      - ./state/certs:/certs:ro
+      - ./state/proxy:/config
+    # Reachable from the logger host through the configured private interface.
+    ports: ["${FLEET_LAN_IP:?Set FLEET_LAN_IP in .env}:4443:4443"]
+    networks: [backend]
+    depends_on:
+      key-init:
+        condition: service_completed_successfully
+      cert-init:
+        condition: service_completed_successfully
+
+  cert-renewer:
+    <<: *runtime
+    user: "${FLEET_UID:-1000}:${FLEET_GID:-1000}"
+    group_add: ["${FLEET_DOCKER_GID:?Set FLEET_DOCKER_GID in .env}"]
+    restart: unless-stopped
+    command: [renew]
+    environment:
+      <<: *acme-environment
+      FLEET_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-fleet}
+    volumes:
+      - ./state:/fleet/state
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      telemetry:
+        condition: service_started
+      command-proxy:
+        condition: service_started
+    healthcheck:
+      test: [CMD, python3, /fleet/scripts/stack-init.py, health]
+      interval: 5m
+      timeout: 10s
+      start_period: 10m
+      retries: 2
+    networks: [backend]
+
+  acme:
+    image: neilpang/acme.sh@sha256:b0a3af2a3163ead9d35434fa117a94bed2717d893c0923e9c1e347e78cae4dc6
+    profiles: [maintenance]
+    environment: *acme-environment
+    volumes:
+      - ./state/acme:/acme.sh
+    # Optional maintenance service; normal renewal uses cert-renewer.
+    command: [--cron, --config-home, /acme.sh]
+    networks: [backend]
+
+networks:
+  backend: {}

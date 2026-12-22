@@ -1,4 +1,4 @@
-﻿################################################################################
+################################################################################
 # Diese .gitignore-Datei wurde von Microsoft(R) Visual Studio automatisch erstellt.
 ################################################################################
 
@@ -120,6 +120,13 @@ TeslaLogger/delete-REDIRECTDOCKERTOHOST.cmd
 /UnitTestsTeslalogger/.vs
 /TestResults/
 /.playwright-mcp
+/TestResults/PlaywrightScreenshots
+
+# Local deployment credentials
+.env
+.env.*
+!.env.*.example
+!**/.env.example
 
 # local docker test override (mbapi2020 bind mount, local image builds) - do not commit
 docker-compose.override.yml

@@ -1,0 +1,74 @@
+name: local-fleet-real
+services:
+  database:
+    image: mariadb:10.4.7
+    environment:
+      MYSQL_ROOT_PASSWORD: vm-test-db-only
+      MYSQL_DATABASE: teslalogger
+    volumes:
+      - database:/var/lib/mysql
+      - ../local-fleet-test/source/TeslaLogger/sqlschema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -uroot, -pvm-test-db-only]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+    networks: [backend]
+  teslalogger:
+    image: local-fleet-real-logger:current
+    env_file: [./secrets-import/logger.env]
+    environment:
+      TZ: Europe/Berlin
+      COMPOSE_VERSION: '1'
+      DBConnectionstring: Server=database;Database=teslalogger;Uid=root;Password=vm-test-db-only;CharSet=utf8mb4;
+    extra_hosts:
+      - "${FLEET_DOMAIN:?Set FLEET_DOMAIN}:${TEST_HOST:?Set TEST_HOST}"
+    volumes:
+      - data:/etc/teslalogger/data
+      - shared-tmp:/tmp
+      - ../local-fleet-test/harness/settings.json:/test-settings.json:ro
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [backend]
+  webserver:
+    image: local-fleet-test-web:current
+    volumes:
+      - shared-tmp:/tmp
+    ports: ["${TEST_HOST}:8888:80"]
+    depends_on: [teslalogger]
+    networks: [backend]
+  caddy:
+    image: caddy@sha256:504a44d7d74bd2bc28a66afc4774912fc21223ca8a67734af1c54ab2f999b489
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets-import/public-key.pem:/opt/public/public-key.pem:ro
+    networks: [backend]
+  tunnel:
+    image: cloudflare/cloudflared@sha256:c6c7ae1d5dfdcb094ad344ed68ccffc26635c9c6be80965664c33baf064b0515
+    env_file: [./secrets-import/tunnel.env]
+    command: tunnel run
+    network_mode: service:caddy
+    depends_on: [caddy]
+  command-proxy:
+    image: tesla/vehicle-command@sha256:e8adac679bf5e72790c588e620bb4a7992a8f80d4c3bd98da6d1129f59daf482
+    user: '1000:1000'
+    environment:
+      TESLA_KEY_FILE: /keys/fleet-key.pem
+      TESLA_HTTP_PROXY_HOST: 0.0.0.0
+      TESLA_HTTP_PROXY_PORT: '4443'
+      TESLA_HTTP_PROXY_TIMEOUT: 10s
+      TESLA_HTTP_PROXY_TLS_CERT: /certs/fullchain.pem
+      TESLA_HTTP_PROXY_TLS_KEY: /certs/private.pem
+    volumes:
+      - ./secrets-import/fleet-key.pem:/keys/fleet-key.pem:ro
+      - ./secrets-import/fullchain.pem:/certs/fullchain.pem:ro
+      - ./secrets-import/private.pem:/certs/private.pem:ro
+    ports: ["${TEST_HOST}:4443:4443"]
+    networks: [backend]
+volumes:
+  database: {}
+  data: {}
+  shared-tmp: {}
+networks:
+  backend: {}
